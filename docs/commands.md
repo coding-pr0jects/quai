@@ -409,7 +409,7 @@ If `git rebase` conflicts, `quai` runs `git rebase --abort`, releases `land.lock
 `quai land` works from any worktree of the repository, such as a coordinator's worktree on its own branch while the PR branch is checked out in another worktree.
 
 - **On the PR branch:** the caller's worktree must be clean and its `HEAD` must equal the PR head. A `rebase-and-merge` rebases and verifies in place.
-- **Anywhere else** (another branch or a detached `HEAD`): `quai` fetches `origin/<pr-head>` and evaluates `direct-merge` and `optimistic-merge` from git objects and the GitHub API, ignoring the caller's own working tree. A `rebase-and-merge`, and a verdict check, run in a temporary detached worktree at `<git-common-dir>/quai/land-worktree-<pr>-<pid>`, which works even when `<pr-head>` is checked out in another worktree. The temporary worktree is removed on every exit, including errors, `SIGINT`, `SIGTERM`, and `SIGHUP`; `quai status` lists any that remain and `quai doctor` warns about them.
+- **Anywhere else** (another branch or a detached `HEAD`): `quai` fetches `origin/<pr-head>` and evaluates `direct-merge` and `optimistic-merge` from git objects and the GitHub API, ignoring the caller's own working tree. A `rebase-and-merge`, and a verdict check, run in a temporary detached worktree at `<user-cache-dir>/quai/land-worktrees/<hash of the common dir>/land-worktree-<pr>-<pid>`, outside the checkout and every `.git` directory, which works even when `<pr-head>` is checked out in another worktree. The temporary worktree is removed on every exit, including errors, `SIGINT`, `SIGTERM`, and `SIGHUP`; `quai status` lists any that remain and `quai doctor` warns about them.
 - **Without `.quai.toml`:** when the caller's worktree predates `.quai.toml`, `quai land` reads it from `origin/<base>`.
 
 The rebase push always uses `--force-with-lease=refs/heads/<pr-head>:<sha>`, pinned to the PR head read before rebasing.
@@ -564,7 +564,7 @@ quai hooks pre-push [--json]
 
 ## `quai status`
 
-Inspect active `land.lock`, configured slot pools, their holders and queued waiters, in-flight verifications, detached runs that are `running` or `dead` (`runs` in JSON), temporary land worktrees (`land_worktrees`), local receipt count, local attestation count, and the `[hooks.pre_push].require_cached` policy without mutating any state. JSON output also includes the host's `available_mem_bytes` and `available_disk_bytes`, and pool entries carry `min_free_mem_bytes` and `min_free_disk_bytes`.
+Inspect active `land.lock`, configured slot pools, their holders and queued waiters, in-flight verifications, detached runs that are `running` or `dead` (`runs` in JSON), temporary land worktrees (`land_worktrees`, under the user cache dir and including a stale git registration whose directory is gone), local receipt count, local attestation count, and the `[hooks.pre_push].require_cached` policy without mutating any state. JSON output also includes the host's `available_mem_bytes` and `available_disk_bytes`, and pool entries carry `min_free_mem_bytes` and `min_free_disk_bytes`.
 
 ```bash
 quai status [--json]
@@ -587,7 +587,7 @@ A waiter that finds its lock held writes a ticket into the lock's queue, and onl
 
 ## `quai doctor`
 
-Verify repository and host readiness: `git` >= 2.38, `.quai.toml`, free disk, `pre-push` hook wiring (including an outdated managed hook that would drop the pushed refs), `gh`, `ssh-keygen`, attestation readiness, stale lock detection, detached runs that died without an exit record, and temporary land worktrees left while no `quai land` holds `land.lock`. The report includes `available_mem_bytes` and `available_disk_bytes`, and the `disk` check warns when a pool's `min_free_disk` is not met. Exits `0` when healthy, `1` if any blocking check fails.
+Verify repository and host readiness: `git` >= 2.38, `.quai.toml`, free disk, `pre-push` hook wiring (including an outdated managed hook that would drop the pushed refs), `gh`, `ssh-keygen`, attestation readiness, stale lock detection, detached runs that died without an exit record, and temporary land worktrees left while no `quai land` holds `land.lock`, including a worktree whose directory is gone and only `git worktree prune` clears. The report includes `available_mem_bytes` and `available_disk_bytes`, and the `disk` check warns when a pool's `min_free_disk` is not met. Exits `0` when healthy, `1` if any blocking check fails.
 
 Attestation readiness is checked end to end without mutating anything:
 

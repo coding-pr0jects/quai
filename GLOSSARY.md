@@ -162,7 +162,7 @@ A PR whose base branch is another PR's branch. Landing the parent retargets its 
 Replaying a child branch's own commits onto the updated base with `git rebase --onto`, then checking patch-id survival. `quai restack`, or `quai land --restack`.
 
 **Land worktree**
-The temporary detached worktree, `land-worktree-<pr>-<pid>` under the common dir, in which `quai land` rebases and verifies a PR whose branch the caller does not have checked out. Removed when the run ends.
+The temporary detached worktree, `land-worktree-<pr>-<pid>` under `<user-cache-dir>/quai/land-worktrees/<hash>/`, in which `quai land` rebases and verifies a PR whose branch the caller does not have checked out. It sits outside the checkout and every `.git` directory, so tools that serve the checkout can read it. Removed when the run ends.
 _Avoid_: scratch worktree, temp checkout.
 
 **Transient error**
@@ -174,7 +174,7 @@ What `quai conflicts` reports: virtual merge conflicts and file overlaps between
 ## Places
 
 **Common dir**
-`<git-common-dir>/quai/`, the state shared by the main checkout and every linked worktree: locks, queues, receipts, detached runs, and land worktrees.
+`<git-common-dir>/quai/`, the state shared by the main checkout and every linked worktree: locks, queues, receipts, detached runs, and verdicts. Temporary land worktrees are the exception, under `<user-cache-dir>/quai/land-worktrees/`.
 
 **Forge**
 The hosting service behind PRs and checks. Today only GitHub, reached through `gh`.

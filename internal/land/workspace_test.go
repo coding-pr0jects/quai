@@ -125,9 +125,17 @@ func (fx *coordinatorFixture) run(ctx context.Context, g repo.Git, cfgText strin
 
 func (fx *coordinatorFixture) assertNothingLeftBehind() {
 	fx.t.Helper()
-	matches, _ := filepath.Glob(filepath.Join(fx.commonDir, "quai", TempWorktreePrefix+"*"))
+	root, err := TempWorktreeRoot(fx.commonDir)
+	if err != nil {
+		fx.t.Fatal(err)
+	}
+	matches, _ := filepath.Glob(filepath.Join(root, TempWorktreePrefix+"*"))
 	if len(matches) != 0 {
 		fx.t.Fatalf("temporary land worktree left behind: %v", matches)
+	}
+	legacy, _ := filepath.Glob(filepath.Join(fx.commonDir, "quai", TempWorktreePrefix+"*"))
+	if len(legacy) != 0 {
+		fx.t.Fatalf("temporary land worktree left in the common dir: %v", legacy)
 	}
 	if list := fx.git(fx.coord, "worktree", "list", "--porcelain"); strings.Contains(list, TempWorktreePrefix) {
 		fx.t.Fatalf("git still lists a temporary land worktree:\n%s", list)
@@ -137,6 +145,35 @@ func (fx *coordinatorFixture) assertNothingLeftBehind() {
 	}
 	if got := fx.git(fx.coord, "symbolic-ref", "--short", "HEAD"); got != "coord" {
 		fx.t.Fatalf("coordinator worktree left branch coord for %q", got)
+	}
+}
+
+func TestTempWorktreeRootIsStableAndOutsideGit(t *testing.T) {
+	commonDir := filepath.FromSlash("/home/user/repo/.git")
+	root, err := TempWorktreeRoot(commonDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(root, filepath.Join(cacheDir, "quai", "land-worktrees")+string(filepath.Separator)) {
+		t.Fatalf("land worktree root %s is not under the user cache dir %s", root, cacheDir)
+	}
+	if strings.Contains(root, string(filepath.Separator)+".git"+string(filepath.Separator)) {
+		t.Fatalf("land worktree root lives inside a .git directory: %s", root)
+	}
+	again, err := TempWorktreeRoot(commonDir)
+	if err != nil || again != root {
+		t.Fatalf("TempWorktreeRoot(%s) = %s, %v; want the stable path %s", commonDir, again, err, root)
+	}
+	other, err := TempWorktreeRoot(filepath.FromSlash("/home/user/other/.git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other == root {
+		t.Fatalf("two repositories share the land worktree root %s", root)
 	}
 }
 
@@ -201,6 +238,16 @@ required_checks = ["check"]
 				slot := fx.readOwner("slot-owner.json")
 				if slot.Role != lock.RoleLand || slot.Priority != SlotPriority || !strings.Contains(slot.Worktree, TempWorktreePrefix) {
 					t.Fatalf("post-rebase verify slot owner = %+v, want land/%d in the temporary worktree", slot, SlotPriority)
+				}
+				root, err := TempWorktreeRoot(fx.commonDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.HasPrefix(slot.Worktree, root+string(filepath.Separator)) {
+					t.Fatalf("temporary land worktree %s is not under %s", slot.Worktree, root)
+				}
+				if strings.Contains(slot.Worktree, string(filepath.Separator)+".git"+string(filepath.Separator)) {
+					t.Fatalf("temporary land worktree lives inside a .git directory: %s", slot.Worktree)
 				}
 				if landLock := fx.readOwner("land-owner.json"); landLock.Role != lock.RoleLand || landLock.Priority != SlotPriority {
 					t.Fatalf("land.lock owner = %+v, want land/%d", landLock, SlotPriority)

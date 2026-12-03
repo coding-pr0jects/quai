@@ -137,7 +137,11 @@ slots = 1
 		t.Fatalf("expected free memory and disk in status, got mem=%d disk=%d", rep.AvailableMemBytes, rep.AvailableDiskBytes)
 	}
 
-	leftover := filepath.Join(commonDir, "quai", land.TempWorktreePrefix+"7-4242")
+	landRoot, err := land.TempWorktreeRoot(commonDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftover := filepath.Join(landRoot, land.TempWorktreePrefix+"7-4242")
 	if err := os.MkdirAll(leftover, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +170,63 @@ slots = 1
 	}
 	if !diskCheck {
 		t.Fatalf("expected a passing disk check in doctor, got %+v", doc.Checks)
+	}
+}
+
+func TestInspectReportsAPrunableLandWorktree(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, string(out))
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q", "-b", "main")
+	runGit("config", "user.name", "t")
+	runGit("config", "user.email", "t@example.com")
+	if err := os.WriteFile(filepath.Join(dir, config.FileName), []byte("version = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "-A")
+	runGit("commit", "-qm", "init")
+
+	g := repo.NewExecGit(dir)
+	commonDir, err := g.CommonDir(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := land.TempWorktreeRoot(commonDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftover := filepath.Join(root, land.TempWorktreePrefix+"9-4242")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runGit("worktree", "add", "--quiet", "--detach", leftover, "HEAD")
+	if err := os.RemoveAll(leftover); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := Inspect(ctx, g, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.LandWorktrees) != 1 || rep.LandWorktrees[0] != leftover {
+		t.Fatalf("expected the prunable land worktree %s in status, got %v", leftover, rep.LandWorktrees)
+	}
+	doc := Doctor(ctx, g)
+	if !hasCheck(doc, "land-worktrees") {
+		t.Fatalf("expected a land-worktrees warning for a prunable worktree, got %+v", doc)
 	}
 }
 
