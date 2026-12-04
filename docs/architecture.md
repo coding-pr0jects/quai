@@ -73,7 +73,7 @@ Attestations wrap a `Receipt` in an in-toto v1 statement inside a DSSE v1 envelo
 
 ## Shared state on disk
 
-All mutable state lives inside `<git-common-dir>/quai/` (resolved via `git rev-parse --git-common-dir`) so main checkouts and linked worktrees share locks and receipts:
+All shared mutable state lives inside `<git-common-dir>/quai/` (resolved via `git rev-parse --git-common-dir`) so main checkouts and linked worktrees share locks and receipts. Temporary land worktrees are the one exception: they live under `<user-cache-dir>/quai/land-worktrees/<hash of the common dir>/`, outside the checkout and every `.git` directory, because tools that serve the checkout may refuse any path under `.git` (Vite's `server.fs.deny` blocks `**/.git/**`).
 
 ```text
 <git-common-dir>/quai/
@@ -97,7 +97,6 @@ All mutable state lives inside `<git-common-dir>/quai/` (resolved via `git rev-p
 │       ├── cursor                # byte offset read by the previous quai verify --wait
 │       ├── groups                # pid + start time of each step's process group
 │       └── exit.json             # exit code, stopped flag, verify result; absent while running or dead
-├── land-worktree-<pr>-<pid>/     # temporary detached worktree of a quai land run off the PR branch
 └── last-prune                    # RFC3339 stamp that rate-limits automatic pruning
 ```
 

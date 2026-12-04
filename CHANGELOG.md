@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- `quai land` creates its temporary worktree under `<user-cache-dir>/quai/land-worktrees/<hash of the common dir>/`, outside the checkout and every `.git` directory, so a verification tool that serves the worktree no longer refuses it: Vite's default `server.fs.deny` blocks `**/.git/**`, which made the stories project fail while landing a rebased PR. `quai status` and `quai doctor` still list leftovers, now including a worktree registration whose directory is gone and needs `git worktree prune`.
+
 ## [0.4.1] - 2026-11-24
 
 ### Changed

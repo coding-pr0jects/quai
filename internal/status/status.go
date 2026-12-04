@@ -171,13 +171,38 @@ func Inspect(ctx context.Context, g repo.Git, cfg *config.Config) (Report, error
 		}
 	}
 
-	if entries, err := os.ReadDir(filepath.Join(commonDir, "quai")); err == nil {
+	landRoots := []string{filepath.Join(commonDir, "quai")}
+	if root, err := land.TempWorktreeRoot(commonDir); err != nil {
+		return Report{}, err
+	} else {
+		landRoots = append([]string{root}, landRoots...)
+	}
+	seen := make(map[string]bool)
+	addLandWorktree := func(path string) {
+		if !seen[path] {
+			seen[path] = true
+			rep.LandWorktrees = append(rep.LandWorktrees, path)
+		}
+	}
+	for _, root := range landRoots {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
 		for _, e := range entries {
 			if e.IsDir() && strings.HasPrefix(e.Name(), land.TempWorktreePrefix) {
-				rep.LandWorktrees = append(rep.LandWorktrees, filepath.Join(commonDir, "quai", e.Name()))
+				addLandWorktree(filepath.Join(root, e.Name()))
 			}
 		}
 	}
+	if wts, err := g.Worktrees(ctx); err == nil {
+		for _, wt := range wts {
+			if strings.HasPrefix(filepath.Base(wt.Path), land.TempWorktreePrefix) {
+				addLandWorktree(wt.Path)
+			}
+		}
+	}
+	sort.Strings(rep.LandWorktrees)
 
 	if entries, err := os.ReadDir(receiptsDir); err == nil {
 		for _, e := range entries {
@@ -379,7 +404,7 @@ func Doctor(ctx context.Context, g repo.Git) DoctorReport {
 				Name:    "land-worktrees",
 				Status:  "warn",
 				Message: fmt.Sprintf("%d temporary land worktree(s) left while no quai land holds land.lock: %s", len(st.LandWorktrees), strings.Join(st.LandWorktrees, ", ")),
-				Fix:     "If no quai land --dry-run is running either, remove each with git worktree remove --force <path>",
+				Fix:     "If no quai land --dry-run is running either, remove each with git worktree remove --force <path>, or run git worktree prune when its directory is already gone",
 			})
 		}
 	}
